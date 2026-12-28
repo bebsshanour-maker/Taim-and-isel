@@ -17,7 +17,7 @@ h1{font-size:1.3rem}
 nav{display:flex;gap:6px;margin-bottom:12px}
 button,input,select,textarea{font:inherit;border-radius:8px;border:1px solid var(--ln);background:var(--card);color:var(--tx);padding:10px}
 input,select,textarea{width:100%;margin-bottom:8px}
-h3{margin:14px 0 6px}label{display:block;color:var(--mu);font-size:.9rem}button.on,button.go{background:var(--ac);color:var(--on);border-color:var(--ac)}
+h3{margin:14px 0 6px}label{display:block;color:var(--mu);font-size:.9rem}summary{cursor:pointer;list-style:none}button.on,button.go{background:var(--ac);color:var(--on);border-color:var(--ac)}
 nav button{flex:1;padding:10px 2px}
 .c{background:var(--card);border:1px solid var(--ln);border-radius:10px;padding:12px;margin-bottom:8px}
 .r{display:flex;justify-content:space-between;gap:8px;align-items:center}
@@ -152,24 +152,24 @@ function summary(){
 }
 function addCat(){const name=$('cn').value.trim();if(!name||d.cats.some(c=>c.name==name))return say('اكتب اسم جديد للصف.');d.cats.push({id:Date.now(),name,type:$('ct').value});save();render()}
 function restore(){try{const x=JSON.parse($('bk').value);if(!Array.isArray(x.items)||!Array.isArray(x.ops))throw 0;d=x;fix();save();render();say('تم الاسترجاع ✓')}catch(e){say('النص ليس نسخة صحيحة.')}}
+const folds=new Set();
 function stock(){
  const e=d.items.find(i=>i.id==edit);
- let h=e?card(inp('n','اسم الصنف',e.name,'text')+sel('ec','الصف',d.cats.map(c=>[c.id,c.name]),e.cat||1)+inp('q','العدد',e.qty)+inp('b',e.cur=='usd'?'سعر الشراء ($)':'سعر الشراء (ل.س)',e.cur=='usd'?e.cost/e.r:e.cost)+inp('s','سعر البيع (ل.س)',e.price)+btn('حفظ التعديل','saveItem()','go')+' '+btn('إلغاء',"go('stock')")):'';
+ let h='';
  for(const c of d.cats){
   const a=d.items.filter(i=>cat(i.cat).id==c.id);
-  if(a.length)h+=`<h3>${esc(c.name)}</h3>`+a.map(i=>card(`<div class="r"><b>${esc(i.name)}</b><span class="${i.qty<3?'bad':''}">تم بيع: ${sum(d.ops.filter(o=>o.type=='sell'&&o.item==i.id),o=>o.qty)} · الباقي: ${i.qty}</span></div><div class="r"><small>شراء ${i.cur=='usd'?f(i.cost/i.r)+' $':f(i.cost)} · بيع ${f(i.price)}</small><span>${btn('تعديل',`startEdit(${i.id})`)} ${btn(ask==i.id?'متأكد؟':'حذف',`delItem(${i.id})`,'bad')}</span></div>`)).join('');
+  if(a.length)h+=`<details ${folds.has(c.id)?'open':''} ontoggle="this.open?folds.add(${c.id}):folds.delete(${c.id})"><summary class="c">📁 <b>${esc(c.name)}</b> <small>(${a.length} صنف)</small></summary>`+a.map(i=>i.id==edit?card(inp('n','اسم الصنف',e.name,'text')+sel('ec','الصف',d.cats.map(c=>[c.id,c.name]),e.cat||1)+inp('q','العدد',e.qty)+inp('b',e.cur=='usd'?'سعر الشراء ($)':'سعر الشراء (ل.س)',e.cur=='usd'?e.cost/e.r:e.cost)+inp('s','سعر البيع (ل.س)',e.price)+btn('حفظ التعديل','saveItem()','go')+' '+btn('إلغاء','startEdit(null)')):card(`<div class="r"><b>${esc(i.name)}</b><span class="${i.qty<3?'bad':''}">تم بيع: ${sum(d.ops.filter(o=>o.type=='sell'&&o.item==i.id),o=>o.qty)} · الباقي: ${i.qty}</span></div><div class="r"><small>شراء ${i.cur=='usd'?f(i.cost/i.r)+' $':f(i.cost)} · بيع ${f(i.price)}</small><span>${btn('تعديل',`startEdit(${i.id})`)} ${btn(ask==i.id?'متأكد؟':'حذف',`delItem(${i.id})`,'bad')}</span></div>`)).join('')+'</details>';
  }
- 
  return d.items.length?h:h+'<small>المخزون فاضي. سجّل «بضاعة موجودة من قبل» أو «شراء بضاعة».</small>';
 }
-function startEdit(id){edit=id;ask=null;render();scrollTo(0,0)}
+function startEdit(id){edit=id;ask=null;say('');render()}
 function saveItem(){
  const name=$('n').value.trim(),qty=num($('q').value),cost=num($('b').value),price=num($('s').value);
  if(!name||![qty,cost,price].every(x=>x>=0)||d.items.some(i=>i.id!=edit&&i.name==name))return say('تأكد من الاسم (بدون تكرار) والأرقام.');
  const it=d.items.find(i=>i.id==edit);
- Object.assign(it,{name,qty,cost:it.cur=='usd'?cost*it.r:cost,price,cat:Number($('ec').value)});save();go('stock');
+ Object.assign(it,{name,qty,cost:it.cur=='usd'?cost*it.r:cost,price,cat:Number($('ec').value)});save();edit=null;render();
 }
-function delItem(id){if(ask!=id){ask=id;return render()}d.items=d.items.filter(i=>i.id!=id);save();go('stock')}
+function delItem(id){if(ask!=id){ask=id;return render()}d.items=d.items.filter(i=>i.id!=id);save();render()}
 function go(t){tab=t;edit=ask=null;say('');render()}
 function render(){
  $('nav').innerHTML=[['add','تسجيل'],['sum','الملخص'],['debt','الديون'],['stock','المخزون'],['log','السجل']].map(([k,t])=>btn(t,`go('${k}')`,k==tab?'on':'')).join('');

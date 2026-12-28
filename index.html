@@ -153,6 +153,31 @@ function summary(){
 function addCat(){const name=$('cn').value.trim();if(!name||d.cats.some(c=>c.name==name))return say('اكتب اسم جديد للصف.');d.cats.push({id:Date.now(),name,type:$('ct').value});save();render()}
 function restore(){try{const x=JSON.parse($('bk').value);if(!Array.isArray(x.items)||!Array.isArray(x.ops))throw 0;d=x;fix();save();render();say('تم الاسترجاع ✓')}catch(e){say('النص ليس نسخة صحيحة.')}}
 const folds=new Set();
+let upto=null;
+function period(to){
+ const a=d.ops.filter(o=>!o.closed&&o.date<=to),of=t=>a.filter(o=>o.type==t),sell=of('sell'),paid=t=>money(of(t).reduce((m,o)=>plus(m,o,o.paid),zero()));
+ const sales=sum(sell,o=>o.total),ex=sum(of('exp'),o=>o.total);
+ const sign={sell:1,collect:1,in:1,buy:-1,pay:-1,exp:-1,draw:-1};
+ return{a,rows:[['عدد القطع المباعة',sum(sell,o=>o.qty)],['المبيعات',f(sales)],['المقبوض من البيع',paid('sell')],['ديون جديدة على الزبائن',f(sum(sell,o=>o.total-o.paid))],['ديون قبضناها',paid('collect')],['حق أمي من المباع',f(sum(sell.filter(o=>cat(catOf(o)).type!='own'),o=>o.qty*o.cost))],['المشتريات المدفوعة',paid('buy')],['دفعنا للموردين',paid('pay')],['المصاريف',f(ex)],['السحب الشخصي',paid('draw')],['الربح الصافي',f(sales-sum(sell,o=>o.qty*o.cost)-ex)],['حركة الصندوق بالفترة',money(a.reduce((m,o)=>plus(m,o,(sign[o.type]||0)*o.paid),zero()))]]};
+}
+const table=r=>r.map(([k,v])=>`<div class="r"><span>${k}</span><b>${v}</b></div>`).join('');
+function closing(){
+ const to=upto||day(Date.now()),p=period(to),from=p.a.map(o=>o.date).sort()[0];
+ let h=card(inp('to','سكّر الحساب لغاية تاريخ',to,'none','type="date" onchange="upto=this.value;ask=null;render()"')+(from?`<small>من ${from} لغاية ${to}</small>`+table(p.rows)+btn(ask=='cl'?'متأكد؟ اكبس كمان مرة':'تسكير الحساب','doClose()','go'):'<small>ما في عمليات جديدة لتسكيرها.</small>'));
+ const past=(d.closes||[]).slice().reverse();
+ if(past.length)h+='<h3>الحسابات المسكّرة</h3>'+past.map((c,n)=>`<details class="c"><summary><b>${c.from} ← ${c.to}</b></summary>${table(c.rows)}${n==0?btn(ask==c.id?'متأكد؟':'إلغاء التسكير',`unclose(${c.id})`):''}</details>`).join('');
+ return h;
+}
+function doClose(){
+ if(ask!='cl'){ask='cl';return render()}
+ const to=$('to').value||day(Date.now()),p=period(to),id=Date.now();
+ (d.closes=d.closes||[]).push({id,to,from:p.a.map(o=>o.date).sort()[0],rows:p.rows});
+ p.a.forEach(o=>o.closed=id);ask=null;const ok=save();render();if(ok)say('تم تسكير الحساب ✓');
+}
+function unclose(id){
+ if(ask!=id){ask=id;return render()}
+ d.closes=d.closes.filter(c=>c.id!=id);d.ops.forEach(o=>{if(o.closed==id)delete o.closed});ask=null;save();render();
+}
 function stock(){
  const e=d.items.find(i=>i.id==edit);
  let h='';
@@ -172,11 +197,12 @@ function saveItem(){
 function delItem(id){if(ask!=id){ask=id;return render()}d.items=d.items.filter(i=>i.id!=id);save();render()}
 function go(t){tab=t;edit=ask=null;say('');render()}
 function render(){
- $('nav').innerHTML=[['add','تسجيل'],['sum','الملخص'],['debt','الديون'],['stock','المخزون'],['log','السجل']].map(([k,t])=>btn(t,`go('${k}')`,k==tab?'on':'')).join('');
+ $('nav').innerHTML=[['add','تسجيل'],['sum','الملخص'],['debt','الديون'],['stock','المخزون'],['log','السجل'],['close','التسكير']].map(([k,t])=>btn(t,`go('${k}')`,k==tab?'on':'')).join('');
  let h;
  if(tab=='add')h=form();
  else if(tab=='sum')h=summary();
  else if(tab=='stock')h=stock();
+ else if(tab=='close')h=closing();
  else if(tab=='debt'){
   const{us,them}=debts(),list=(t,m)=>`<h3>${t}</h3>`+(Object.entries(m).filter(([,v])=>Math.abs(v.syp)>.005||Math.abs(v.usd)>.005).map(([k,v])=>card(`<div class="r"><span>${esc(k)}</span><b>${money(v)}</b></div>`)).join('')||'<small>ما في.</small>');
   h=list('ديون لنا',us)+list('ديون علينا',them);

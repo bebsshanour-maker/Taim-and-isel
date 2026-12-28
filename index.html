@@ -157,7 +157,7 @@ function stock(){
  let h=e?card(inp('n','اسم الصنف',e.name,'text')+sel('ec','الصف',d.cats.map(c=>[c.id,c.name]),e.cat||1)+inp('q','العدد',e.qty)+inp('b',e.cur=='usd'?'سعر الشراء ($)':'سعر الشراء (ل.س)',e.cur=='usd'?e.cost/e.r:e.cost)+inp('s','سعر البيع (ل.س)',e.price)+btn('حفظ التعديل','saveItem()','go')+' '+btn('إلغاء',"go('stock')")):'';
  for(const c of d.cats){
   const a=d.items.filter(i=>cat(i.cat).id==c.id);
-  if(a.length)h+=`<h3>${esc(c.name)}</h3>`+a.map(i=>card(`<div class="r"><b>${esc(i.name)}</b><span class="${i.qty<3?'bad':''}">العدد: ${i.qty}</span></div><div class="r"><small>شراء ${i.cur=='usd'?f(i.cost/i.r)+' $':f(i.cost)} · بيع ${f(i.price)}</small><span>${btn('تعديل',`startEdit(${i.id})`)} ${btn(ask==i.id?'متأكد؟':'حذف',`delItem(${i.id})`,'bad')}</span></div>`)).join('');
+  if(a.length)h+=`<h3>${esc(c.name)}</h3>`+a.map(i=>card(`<div class="r"><b>${esc(i.name)}</b><span class="${i.qty<3?'bad':''}">تم بيع: ${sum(d.ops.filter(o=>o.type=='sell'&&o.item==i.id),o=>o.qty)} · الباقي: ${i.qty}</span></div><div class="r"><small>شراء ${i.cur=='usd'?f(i.cost/i.r)+' $':f(i.cost)} · بيع ${f(i.price)}</small><span>${btn('تعديل',`startEdit(${i.id})`)} ${btn(ask==i.id?'متأكد؟':'حذف',`delItem(${i.id})`,'bad')}</span></div>`)).join('');
  }
  
  return d.items.length?h:h+'<small>المخزون فاضي. سجّل «بضاعة موجودة من قبل» أو «شراء بضاعة».</small>';

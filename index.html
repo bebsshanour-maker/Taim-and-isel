@@ -150,7 +150,7 @@ function summary(){
  const sign={sell:1,collect:1,in:1,buy:-1,pay:-1,exp:-1,draw:-1};
  const cash=d.ops.reduce((m,o)=>plus(m,o,(sign[o.type]||0)*o.paid),zero());
  const mom=d.cats.filter(c=>c.type=='consign').reduce((m,c)=>{const x=catDebt(c);m.syp+=x.syp;m.usd+=x.usd;return m},zero());
- return card(`<div class="r"><span>كل المصاري بالصندوق</span><b>${money(cash)}</b></div><div class="r"><span>منها لأمي (حق المباع)</span><b class="bad">${money(mom)}</b></div><div class="r"><b>مصرياتكم الصافية</b><b>${money({syp:cash.syp-mom.syp,usd:cash.usd-mom.usd})}</b></div>`)+box('اليوم',d.ops.filter(o=>o.date==day(Date.now())))+box('الإجمالي',d.ops)+
+ return card(`<div class="r"><span>كل المصاري بالصندوق</span><b>${money(cash)}</b></div><div class="r"><span>منها لأمي (حق المباع)</span><b class="bad">${money(mom)}</b></div><div class="r"><span>سحبتوا (مخصوم من الصندوق)</span><b>${money(d.ops.filter(o=>o.type=='draw').reduce((m,o)=>plus(m,o,o.paid),zero()))}</b></div><div class="r"><b>مصرياتكم الصافية</b><b>${money({syp:cash.syp-mom.syp,usd:cash.usd-mom.usd})}</b></div>`)+box('اليوم',d.ops.filter(o=>o.date==day(Date.now())))+box('الإجمالي',d.ops)+
  '<h3>حسب الصف</h3>'+d.cats.map(c=>{const s=d.ops.filter(o=>o.type=='sell'&&catOf(o)==c.id);return card(`<b>${esc(c.name)}</b><br>المبيعات: ${f(sum(s,o=>o.total))} · الربح: ${f(sum(s,o=>o.total-o.qty*o.cost))}`)}).join('')+
  card(inp('cn','صف جديد','','text')+sel('ct','نوعه',[['own','بضاعتنا'],['credit','بالدين'],['consign','أمانة (حق المباع بس)']],'own')+btn('إضافة الصف','addCat()'))+
  card(`<b>نسخة احتياطية</b><textarea id="bk" rows="3" aria-label="النسخة"></textarea>${btn('إظهار النسخة',"$('bk').value=JSON.stringify(d);$('bk').select()")} ${btn('استرجاع','restore()')}`);

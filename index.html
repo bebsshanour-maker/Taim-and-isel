@@ -70,6 +70,7 @@ function catDebt(c){
  for(const o of d.ops){
   if(o.type=='sell'&&catOf(o)==c.id)goods(o,o.qty*o.cost);
   if(o.type=='pay'&&o.party==c.name)plus(m,o,-o.total);
+  if(o.type=='adj'&&o.side=='them'&&o.party==c.name)plus(m,o,o.total);
   if(o.type=='buy'&&catOf(o)==c.id)plus(m,o,-o.paid);
  }
  if(c.type=='credit')for(const i of d.items)if(cat(i.cat).id==c.id)goods({ccur:i.cur,cr:i.r},i.qty*i.cost);
@@ -79,6 +80,7 @@ function debts(){
  const us={},them={},add=(m,o,v)=>plus(m[o.party]=m[o.party]||zero(),o,v),mom=d.cats.filter(c=>c.type!='own');
  for(const o of d.ops){
   const rest=o.total-o.paid,isMom=mom.some(c=>c.name==o.party);
+  if(o.type=='adj')add(o.side=='us'?us:them,o,o.total);
   if(o.type=='sell'&&rest)add(us,o,rest);
   if(o.type=='oldus')add(us,o,o.total);
   if(o.type=='collect')add(us,o,-o.total);
@@ -93,7 +95,7 @@ function form(){
  const goods=G.includes(type),trade=type=='sell'||type=='buy';
  const names=[...new Set([...d.ops.map(o=>o.party),...d.cats.filter(c=>c.type!='own').map(c=>c.name)])].filter(Boolean);
  const who={sell:'اسم الزبون (لازم إذا في دين)',collect:'اسم الزبون',oldus:'اسم الزبون',buy:'اسم المورد (لازم إذا في دين)',pay:'اسم المورد',oldthem:'اسم المورد'}[type];
- let h=sel('t','نوع العملية',Object.entries(T),type,'onchange="setType(this.value)"');
+ let h=sel('t','نوع العملية',Object.entries(T).filter(([k])=>k!='adj'),type,'onchange="setType(this.value)"');
  if(goods)h+=inp('item','الصنف (مثلاً: بنطلون جينز)','','text','list="il"')+`<datalist id="il">${d.items.map(i=>`<option value="${esc(i.name)}">`).join('')}</datalist>`;
  if(type=='buy'||type=='stock')h+=sel('cat','الصف (للصنف الجديد)',d.cats.map(c=>[c.id,c.name]),1);
  if(goods)h+=inp('qty','العدد','','numeric');
@@ -189,7 +191,24 @@ function unclose(id){
  if(ask!=id){ask=id;return render()}
  d.closes=d.closes.filter(c=>c.id!=id);d.ops.forEach(o=>{if(o.closed==id)delete o.closed});ask=null;save();render();
 }
-const goodsIn=['buy','stock','momd','momc'];
+const goodsIn=['buy','stock','momd','momc','adj'];
+T.adj='تعديل دين';
+let debtRows=[],dedit=null;
+function debtCard(side,k,v){
+ const n=debtRows.push({side,k,v})-1,key=side+'|'+k;
+ if(dedit==key)return card(`<b>${esc(k)}</b>`+inp('ds','الدين بالليرة',Math.round(v.syp*100)/100)+inp('du','الدين بالدولار',Math.round(v.usd*100)/100)+btn('حفظ',`saveDebt(${n})`,'go')+' '+btn('إلغاء','editDebt(-1)'));
+ return card(`<div class="r"><span>${esc(k)}</span><b>${money(v)}</b></div><div class="r"><span></span><span>${btn('تعديل',`editDebt(${n})`)} ${btn(ask=='d'+n?'متأكد؟':'حذف الدين',`delDebt(${n})`,'bad')}</span></div>`);
+}
+function editDebt(n){const r=debtRows[n];dedit=r?r.side+'|'+r.k:null;ask=null;say('');render()}
+function setDebt(r,syp,usd){
+ [['syp',syp,1],['usd',usd,d.rate||1]].forEach(([cur,val,rate],j)=>{
+  const diff=val-r.v[cur];if(Math.abs(diff)<.005)return;
+  d.ops.push({id:Date.now()+j,type:'adj',side:r.side,party:r.k,cur,rate,date:day(Date.now()),total:diff*rate,paid:0,note:''});
+ });
+ dedit=ask=null;const ok=save();render();if(ok)say('تم ✓');
+}
+function saveDebt(n){const a=num($('ds').value||0),b=num($('du').value||0);if(!Number.isFinite(a)||!Number.isFinite(b))return say('المبلغ غير صحيح.');setDebt(debtRows[n],a,b)}
+function delDebt(n){if(ask!='d'+n){ask='d'+n;return render()}setDebt(debtRows[n],0,0)}
 function opForm(o){
  const c=inCur(o),u=o.cur=='usd'?'$':'ل.س',r=v=>Math.round(v*100)/100;
  let h=`<b>تعديل: ${T[o.type]}${o.name?' '+esc(o.name):''}</b>`+inp('ed','التاريخ',o.date,'none','type="date"');
@@ -231,7 +250,7 @@ function saveItem(){
  Object.assign(it,{name,qty,cost:it.cur=='usd'?cost*it.r:cost,price,cat:Number($('ec').value)});save();edit=null;render();
 }
 function delItem(id){if(ask!=id){ask=id;return render()}d.items=d.items.filter(i=>i.id!=id);save();render()}
-function go(t){tab=t;edit=ask=null;say('');render()}
+function go(t){dedit=null;tab=t;edit=ask=null;say('');render()}
 function render(){
  $('nav').innerHTML=[['add','تسجيل'],['sum','الملخص'],['debt','الديون'],['stock','المخزون'],['log','السجل'],['close','التسكير']].map(([k,t])=>btn(t,`go('${k}')`,k==tab?'on':'')).join('');
  let h;
@@ -240,8 +259,8 @@ function render(){
  else if(tab=='stock')h=stock();
  else if(tab=='close')h=closing();
  else if(tab=='debt'){
-  const{us,them}=debts(),list=(t,m)=>`<h3>${t}</h3>`+(Object.entries(m).filter(([,v])=>Math.abs(v.syp)>.005||Math.abs(v.usd)>.005).map(([k,v])=>card(`<div class="r"><span>${esc(k)}</span><b>${money(v)}</b></div>`)).join('')||'<small>ما في.</small>');
-  h=list('ديون لنا',us)+list('ديون علينا',them);
+  const{us,them}=debts(),list=(t,m)=>`<h3>${t}</h3>`+(Object.entries(m).filter(([,v])=>Math.abs(v.syp)>.005||Math.abs(v.usd)>.005).map(([k,v])=>debtCard(m==us?'us':'them',k,v)).join('')||'<small>ما في.</small>');
+  debtRows=[];h=list('ديون لنا',us)+list('ديون علينا',them);
  }else h=d.ops.slice().sort((a,b)=>b.date.localeCompare(a.date)||b.id-a.id).map(o=>o.id==edit?opForm(o):card(`<div class="r"><span>${T[o.type]}${o.name?': '+esc(o.name)+' × '+o.qty:''}<br><small>${o.date} · ${f(inCur(o)(o.total))} ${o.cur=='usd'?'$':'ل.س'} ${esc(o.party||'')} ${esc(o.note||'')}${split(o)}</small></span><span>${btn('تعديل',`startEdit(${o.id})`)} ${btn(ask==o.id?'متأكد؟':'حذف',`undo(${o.id})`)}</span></div>`)).join('')||'<small>ما في عمليات بعد.</small>';
  $('v').innerHTML=h;
  if(tab=='stock'){$('v').insertAdjacentHTML('afterbegin',`<input id="sq" type="search" aria-label="بحث" placeholder="🔍 ابحث بالاسم أو الكود" value="${esc(q)}" oninput="q=this.value;find()"><small id="none" hidden>ما في صنف بهالاسم.</small>`);find()}

@@ -189,6 +189,31 @@ function unclose(id){
  if(ask!=id){ask=id;return render()}
  d.closes=d.closes.filter(c=>c.id!=id);d.ops.forEach(o=>{if(o.closed==id)delete o.closed});ask=null;save();render();
 }
+const goodsIn=['buy','stock','momd','momc'];
+function opForm(o){
+ const c=inCur(o),u=o.cur=='usd'?'$':'ل.س',r=v=>Math.round(v*100)/100;
+ let h=`<b>تعديل: ${T[o.type]}${o.name?' '+esc(o.name):''}</b>`+inp('ed','التاريخ',o.date,'none','type="date"');
+ if(o.type=='sell')h+=inp('eq','العدد',o.qty,'numeric')+inp('ep',`سعر القطعة (${u})`,r(c(o.price)))+inp('epd','المدفوع (فاضي = الكل)',o.paid==o.total?'':r(c(o.paid)))+inp('en','اسم الزبون',o.party,'text');
+ else if(!goodsIn.includes(o.type))h+=inp('ea',`المبلغ (${u})`,r(c(o.total)))+inp('en','الاسم',o.party||'','text');
+ return card(h+inp('eo','ملاحظة',o.note||'','text')+btn('حفظ التعديل',`saveOp(${o.id})`,'go')+' '+btn('إلغاء','startEdit(null)'));
+}
+function saveOp(id){
+ const o=d.ops.find(x=>x.id==id),m=o.cur=='usd'?o.rate:1,v=k=>$(k).value.trim(),n={date:v('ed')||o.date,note:v('eo')};
+ if(o.type=='sell'){
+  const qty=num(v('eq')),price=num(v('ep'))*m;
+  if(!(Number.isInteger(qty)&&qty>0&&price>0))return say('العدد أو السعر غير صحيح.');
+  const total=qty*price,paid=v('epd')?num(v('epd'))*m:total,party=v('en'),i=d.items.find(x=>x.id==o.item);
+  if(!(paid>=0&&paid<=total+.01))return say('المدفوع أكبر من المجموع أو غير صحيح.');
+  if(total-paid>.01&&!party)return say('اكتب اسم الزبون لأنو في دين.');
+  if(i){if(qty>i.qty+o.qty)return say('الكمية المتوفرة لا تكفي.');i.qty+=o.qty-qty}else if(qty!=o.qty)return say('الصنف محذوف، ما فيك تغيّر العدد.');
+  Object.assign(n,{qty,price,total,paid,party});
+ }else if(!goodsIn.includes(o.type)){
+  const a=num(v('ea'))*m;if(!(a>0))return say('المبلغ غير صحيح.');
+  Object.assign(n,{total:a,paid:a,party:v('en')});
+ }
+ Object.assign(o,n);edit=null;const ok=save();render();
+ if(ok)say(o.closed?'تم التعديل ✓ (الحساب المسكّر ما بيتغيّر، ألغِ التسكير وسكّر من جديد)':'تم التعديل ✓');
+}
 function stock(){
  const e=d.items.find(i=>i.id==edit);
  let h='';
@@ -217,7 +242,7 @@ function render(){
  else if(tab=='debt'){
   const{us,them}=debts(),list=(t,m)=>`<h3>${t}</h3>`+(Object.entries(m).filter(([,v])=>Math.abs(v.syp)>.005||Math.abs(v.usd)>.005).map(([k,v])=>card(`<div class="r"><span>${esc(k)}</span><b>${money(v)}</b></div>`)).join('')||'<small>ما في.</small>');
   h=list('ديون لنا',us)+list('ديون علينا',them);
- }else h=d.ops.slice().sort((a,b)=>b.date.localeCompare(a.date)||b.id-a.id).map(o=>card(`<div class="r"><span>${T[o.type]}${o.name?': '+esc(o.name)+' × '+o.qty:''}<br><small>${o.date} · ${f(inCur(o)(o.total))} ${o.cur=='usd'?'$':'ل.س'} ${esc(o.party||'')} ${esc(o.note||'')}${split(o)}</small></span>${btn(ask==o.id?'متأكد؟':'إلغاء',`undo(${o.id})`)}</div>`)).join('')||'<small>ما في عمليات بعد.</small>';
+ }else h=d.ops.slice().sort((a,b)=>b.date.localeCompare(a.date)||b.id-a.id).map(o=>o.id==edit?opForm(o):card(`<div class="r"><span>${T[o.type]}${o.name?': '+esc(o.name)+' × '+o.qty:''}<br><small>${o.date} · ${f(inCur(o)(o.total))} ${o.cur=='usd'?'$':'ل.س'} ${esc(o.party||'')} ${esc(o.note||'')}${split(o)}</small></span><span>${btn('تعديل',`startEdit(${o.id})`)} ${btn(ask==o.id?'متأكد؟':'حذف',`undo(${o.id})`)}</span></div>`)).join('')||'<small>ما في عمليات بعد.</small>';
  $('v').innerHTML=h;
  if(tab=='stock'){$('v').insertAdjacentHTML('afterbegin',`<input id="sq" type="search" aria-label="بحث" placeholder="🔍 ابحث بالاسم أو الكود" value="${esc(q)}" oninput="q=this.value;find()"><small id="none" hidden>ما في صنف بهالاسم.</small>`);find()}
 }

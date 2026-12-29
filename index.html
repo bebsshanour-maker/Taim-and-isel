@@ -68,7 +68,7 @@ const split=o=>o.type=='sell'&&cat(catOf(o)).type!='own'?` — حق أمي ${f(o
 function catDebt(c){
  const m=zero(),goods=(x,v)=>{if(x.ccur=='usd')m.usd+=v/x.cr;else m.syp+=v};
  for(const o of d.ops){
-  if(o.type=='sell'&&catOf(o)==c.id)goods(o,o.qty*o.cost);
+  if((o.type=='sell'||o.type=='gift')&&catOf(o)==c.id)goods(o,o.qty*o.cost);
   if(o.type=='pay'&&o.party==c.name)plus(m,o,-o.total);
   if(o.type=='adj'&&o.side=='them'&&o.party==c.name)plus(m,o,o.total);
   if(o.type=='buy'&&catOf(o)==c.id)plus(m,o,-o.paid);
@@ -92,6 +92,7 @@ function debts(){
  return{us,them};
 }
 function form(){
+ if(type=='gift')return giftForm();
  const goods=G.includes(type),trade=type=='sell'||type=='buy';
  const names=[...new Set([...d.ops.map(o=>o.party),...d.cats.filter(c=>c.type!='own').map(c=>c.name)])].filter(Boolean);
  const who={sell:'اسم الزبون (لازم إذا في دين)',collect:'اسم الزبون',oldus:'اسم الزبون',buy:'اسم المورد (لازم إذا في دين)',pay:'اسم المورد',oldthem:'اسم المورد'}[type];
@@ -136,7 +137,7 @@ function undo(id){
  if(ask!=id){ask=id;return render()}
  const o=d.ops.find(x=>x.id==id),i=d.items.find(x=>x.id==o.item);
  if(i){
-  if(o.type=='sell')i.qty+=o.qty;
+  if(o.type=='sell'||o.type=='gift')i.qty+=o.qty;
   else{
    if(i.qty<o.qty)return say('ما فيك تلغيها لأنو انباع منها.');
    const left=i.qty-o.qty;if(left){const syp=Math.max(0,i.cost*i.qty-o.total);if(i.cur=='usd'){const dol=i.cost*i.qty/i.r-o.total/o.rate;if(dol>0)i.r=syp/dol}i.cost=syp/left}i.qty=left;
@@ -145,9 +146,11 @@ function undo(id){
  d.ops=d.ops.filter(x=>x!=o);ask=null;save();render();
 }
 function summary(){
- const box=(t,a)=>{const s=a.filter(o=>o.type=='sell'),sales=sum(s,o=>o.total),ex=sum(a.filter(o=>o.type=='exp'),o=>o.total);return card(`<b>${t}</b><br>المبيعات: ${f(sales)}<br>المصاريف: ${f(ex)}<br>الربح الصافي: ${f(sales-sum(s,o=>o.qty*o.cost)-ex)}`)};
+ const box=(t,a)=>{const s=a.filter(o=>o.type=='sell'),sales=sum(s,o=>o.total),ex=sum(a.filter(o=>o.type=='exp'),o=>o.total);return card(`<b>${t}</b><br>المبيعات: ${f(sales)}<br>المصاريف: ${f(ex)}<br>الربح الصافي: ${f(sales-sum(s,o=>o.qty*o.cost)-giftCost(a)-ex)}`)};
  const sign={sell:1,collect:1,in:1,buy:-1,pay:-1,exp:-1,draw:-1};
- return card(`<b>الصندوق: ${money(d.ops.reduce((m,o)=>plus(m,o,(sign[o.type]||0)*o.paid),zero()))}</b>`)+box('اليوم',d.ops.filter(o=>o.date==day(Date.now())))+box('الإجمالي',d.ops)+
+ const cash=d.ops.reduce((m,o)=>plus(m,o,(sign[o.type]||0)*o.paid),zero());
+ const mom=d.cats.filter(c=>c.type=='consign').reduce((m,c)=>{const x=catDebt(c);m.syp+=x.syp;m.usd+=x.usd;return m},zero());
+ return card(`<div class="r"><span>كل المصاري بالصندوق</span><b>${money(cash)}</b></div><div class="r"><span>منها لأمي (حق المباع)</span><b class="bad">${money(mom)}</b></div><div class="r"><b>مصرياتكم الصافية</b><b>${money({syp:cash.syp-mom.syp,usd:cash.usd-mom.usd})}</b></div>`)+box('اليوم',d.ops.filter(o=>o.date==day(Date.now())))+box('الإجمالي',d.ops)+
  '<h3>حسب الصف</h3>'+d.cats.map(c=>{const s=d.ops.filter(o=>o.type=='sell'&&catOf(o)==c.id);return card(`<b>${esc(c.name)}</b><br>المبيعات: ${f(sum(s,o=>o.total))} · الربح: ${f(sum(s,o=>o.total-o.qty*o.cost))}`)}).join('')+
  card(inp('cn','صف جديد','','text')+sel('ct','نوعه',[['own','بضاعتنا'],['credit','بالدين'],['consign','أمانة (حق المباع بس)']],'own')+btn('إضافة الصف','addCat()'))+
  card(`<b>نسخة احتياطية</b><textarea id="bk" rows="3" aria-label="النسخة"></textarea>${btn('إظهار النسخة',"$('bk').value=JSON.stringify(d);$('bk').select()")} ${btn('استرجاع','restore()')}`);
@@ -171,7 +174,7 @@ function period(to){
  const a=d.ops.filter(o=>!o.closed&&o.date<=to),of=t=>a.filter(o=>o.type==t),sell=of('sell'),paid=t=>money(of(t).reduce((m,o)=>plus(m,o,o.paid),zero()));
  const sales=sum(sell,o=>o.total),ex=sum(of('exp'),o=>o.total);
  const sign={sell:1,collect:1,in:1,buy:-1,pay:-1,exp:-1,draw:-1};
- return{a,rows:[['عدد القطع المباعة',sum(sell,o=>o.qty)],['المبيعات',f(sales)],['المقبوض من البيع',paid('sell')],['ديون جديدة على الزبائن',f(sum(sell,o=>o.total-o.paid))],['ديون قبضناها',paid('collect')],['حق أمي من المباع',f(sum(sell.filter(o=>cat(catOf(o)).type!='own'),o=>o.qty*o.cost))],['المشتريات المدفوعة',paid('buy')],['دفعنا للموردين',paid('pay')],['المصاريف',f(ex)],['السحب الشخصي',paid('draw')],['الربح الصافي',f(sales-sum(sell,o=>o.qty*o.cost)-ex)],['حركة الصندوق بالفترة',money(a.reduce((m,o)=>plus(m,o,(sign[o.type]||0)*o.paid),zero()))]]};
+ return{a,rows:[['عدد القطع المباعة',sum(sell,o=>o.qty)],['المبيعات',f(sales)],['المقبوض من البيع',paid('sell')],['ديون جديدة على الزبائن',f(sum(sell,o=>o.total-o.paid))],['قطع مجانية',sum(of('gift'),o=>o.qty)],['ديون قبضناها',paid('collect')],['حق أمي من المباع',f(sum(sell.filter(o=>cat(catOf(o)).type!='own'),o=>o.qty*o.cost))],['المشتريات المدفوعة',paid('buy')],['دفعنا للموردين',paid('pay')],['المصاريف',f(ex)],['السحب الشخصي',paid('draw')],['الربح الصافي',f(sales-sum(sell,o=>o.qty*o.cost)-giftCost(a)-ex)],['حركة الصندوق بالفترة',money(a.reduce((m,o)=>plus(m,o,(sign[o.type]||0)*o.paid),zero()))]]};
 }
 const table=r=>r.map(([k,v])=>`<div class="r"><span>${k}</span><b>${v}</b></div>`).join('');
 function closing(){
@@ -191,8 +194,20 @@ function unclose(id){
  if(ask!=id){ask=id;return render()}
  d.closes=d.closes.filter(c=>c.id!=id);d.ops.forEach(o=>{if(o.closed==id)delete o.closed});ask=null;save();render();
 }
-const goodsIn=['buy','stock','momd','momc','adj'];
+const goodsIn=['buy','stock','momd','momc','adj','gift'];
 T.adj='تعديل دين';
+T.gift='بضاعة مجانية للزبون';
+const giftCost=a=>sum(a.filter(o=>o.type=='gift'),o=>o.qty*o.cost);
+function giftForm(){
+ return card(sel('t','نوع العملية',Object.entries(T).filter(([k])=>k!='adj'),type,'onchange="setType(this.value)"')+inp('item','الصنف (الاسم أو الكود)','','text','list="il"')+`<datalist id="il">${d.items.map(i=>`<option value="${esc(i.name)}">`).join('')}</datalist>`+inp('qty','العدد',1,'numeric')+inp('party','اسم الزبون (اختياري)','','text')+inp('date','التاريخ',day(Date.now()),'none','type="date"')+inp('note','ملاحظة','','text')+btn('تسجيل','doGift()','go'));
+}
+function doGift(){
+ const name=$('item').value.trim(),qty=num($('qty').value),i=d.items.find(x=>x.name==name||x.name.split(' ')[0]==name.toUpperCase());
+ if(!i)return say('هالصنف مو موجود بالمخزون.');
+ if(!(Number.isInteger(qty)&&qty>0&&qty<=i.qty))return say('العدد غير صحيح أو الكمية ما بتكفي.');
+ d.ops.push({id:Date.now(),type:'gift',cur:'syp',rate:1,date:$('date').value||day(Date.now()),item:i.id,name:i.name,qty,price:0,cost:i.cost,ccur:i.cur,cr:i.r,cat:i.cat,total:0,paid:0,party:$('party').value.trim(),note:$('note').value.trim()});
+ i.qty-=qty;const ok=save();render();if(ok)say('تم التسجيل ✓');
+}
 let debtRows=[],dedit=null;
 function debtCard(side,k,v){
  const n=debtRows.push({side,k,v})-1,key=side+'|'+k;

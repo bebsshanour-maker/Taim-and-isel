@@ -43,6 +43,7 @@ const say=t=>$('msg').textContent=t;
 const save=()=>{try{localStorage.setItem(K,JSON.stringify(d));return true}catch(e){say('تعذّر الحفظ على هذا الجهاز. خذ نسخة احتياطية.');return false}};
 const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
 const num=v=>Number(String(v).replace(/[٠-٩]/g,c=>'٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace('٫','.'));
+const k=(t,usd)=>{const n=num(t);return !usd&&Math.abs(n)<1000?n*1000:n};
 const f=n=>(Math.round(n*100)/100).toLocaleString('en');
 const day=t=>{const x=new Date(t);return new Date(x-x.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
 const sum=(a,fn)=>a.reduce((s,x)=>s+fn(x),0);
@@ -112,9 +113,9 @@ function doOp(){
  const goods=G.includes(type),trade=type=='sell'||type=='buy';
  const usd=v('cur')=='usd',rate=num(v('rate'));
  if(usd&&!(rate>0))return say('اكتب سعر الدولار.');
- const m=usd?rate:1,price=num(v('price'))*m,qty=goods?num(v('qty')):0,name=v('item'),party=v('party');
+ const m=usd?rate:1,price=k(v('price'),usd)*m,qty=goods?num(v('qty')):0,name=v('item'),party=v('party');
  if(!(price>0)||(goods&&!(Number.isInteger(qty)&&qty>0&&name)))return say('عبّي الصنف والعدد والمبلغ بشكل صحيح.');
- const total=goods?price*qty:price,paid=trade?(v('paid')?num(v('paid'))*m:total):goods?0:total;
+ const total=goods?price*qty:price,paid=trade?(v('paid')?k(v('paid'),usd)*m:total):goods?0:total;
  if(!(paid>=0&&paid<=total+.01))return say('المدفوع أكبر من المجموع أو غير صحيح.');
  let i=goods&&d.items.find(x=>x.name==name||x.name.split(' ')[0]==name.toUpperCase());
  if(type=='sell'&&(!i||i.qty<qty))return say(i?'الكمية المتوفرة لا تكفي.':'هالصنف مو موجود بالمخزون.');
@@ -222,7 +223,7 @@ function setDebt(r,syp,usd){
  });
  dedit=ask=null;const ok=save();render();if(ok)say('تم ✓');
 }
-function saveDebt(n){const a=num($('ds').value||0),b=num($('du').value||0);if(!Number.isFinite(a)||!Number.isFinite(b))return say('المبلغ غير صحيح.');setDebt(debtRows[n],a,b)}
+function saveDebt(n){const a=k($('ds').value||0),b=num($('du').value||0);if(!Number.isFinite(a)||!Number.isFinite(b))return say('المبلغ غير صحيح.');setDebt(debtRows[n],a,b)}
 function delDebt(n){if(ask!='d'+n){ask='d'+n;return render()}setDebt(debtRows[n],0,0)}
 function opForm(o){
  const c=inCur(o),u=o.cur=='usd'?'$':'ل.س',r=v=>Math.round(v*100)/100;
@@ -234,15 +235,15 @@ function opForm(o){
 function saveOp(id){
  const o=d.ops.find(x=>x.id==id),m=o.cur=='usd'?o.rate:1,v=k=>$(k).value.trim(),n={date:v('ed')||o.date,note:v('eo')};
  if(o.type=='sell'){
-  const qty=num(v('eq')),price=num(v('ep'))*m;
+  const qty=num(v('eq')),price=k(v('ep'),m!=1)*m;
   if(!(Number.isInteger(qty)&&qty>0&&price>0))return say('العدد أو السعر غير صحيح.');
-  const total=qty*price,paid=v('epd')?num(v('epd'))*m:total,party=v('en'),i=d.items.find(x=>x.id==o.item);
+  const total=qty*price,paid=v('epd')?k(v('epd'),m!=1)*m:total,party=v('en'),i=d.items.find(x=>x.id==o.item);
   if(!(paid>=0&&paid<=total+.01))return say('المدفوع أكبر من المجموع أو غير صحيح.');
   if(total-paid>.01&&!party)return say('اكتب اسم الزبون لأنو في دين.');
   if(i){if(qty>i.qty+o.qty)return say('الكمية المتوفرة لا تكفي.');i.qty+=o.qty-qty}else if(qty!=o.qty)return say('الصنف محذوف، ما فيك تغيّر العدد.');
   Object.assign(n,{qty,price,total,paid,party});
  }else if(!goodsIn.includes(o.type)){
-  const a=num(v('ea'))*m;if(!(a>0))return say('المبلغ غير صحيح.');
+  const a=k(v('ea'),m!=1)*m;if(!(a>0))return say('المبلغ غير صحيح.');
   Object.assign(n,{total:a,paid:a,party:v('en')});
  }
  Object.assign(o,n);edit=null;const ok=save();render();
@@ -259,7 +260,7 @@ function stock(){
 }
 function startEdit(id){edit=id;ask=null;say('');render()}
 function saveItem(){
- const name=$('n').value.trim(),qty=num($('q').value),cost=num($('b').value),price=num($('s').value);
+ const name=$('n').value.trim(),qty=num($('q').value),cost=k($('b').value,(d.items.find(i=>i.id==edit)||{}).cur=='usd'),price=k($('s').value);
  if(!name||![qty,cost,price].every(x=>x>=0)||d.items.some(i=>i.id!=edit&&i.name==name))return say('تأكد من الاسم (بدون تكرار) والأرقام.');
  const it=d.items.find(i=>i.id==edit);
  Object.assign(it,{name,qty,cost:it.cur=='usd'?cost*it.r:cost,price,cat:Number($('ec').value)});save();edit=null;render();

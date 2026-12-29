@@ -175,7 +175,10 @@ function period(to){
  const a=d.ops.filter(o=>!o.closed&&o.date<=to),of=t=>a.filter(o=>o.type==t),sell=of('sell'),paid=t=>money(of(t).reduce((m,o)=>plus(m,o,o.paid),zero()));
  const sales=sum(sell,o=>o.total),ex=sum(of('exp'),o=>o.total);
  const sign={sell:1,collect:1,in:1,buy:-1,pay:-1,exp:-1,draw:-1};
- return{a,rows:[['عدد القطع المباعة',sum(sell,o=>o.qty)],['المبيعات',f(sales)],['المقبوض من البيع',paid('sell')],['ديون جديدة على الزبائن',f(sum(sell,o=>o.total-o.paid))],['قطع مجانية',sum(of('gift'),o=>o.qty)],['ديون قبضناها',paid('collect')],['حق أمي من المباع',f(sum(sell.filter(o=>cat(catOf(o)).type!='own'),o=>o.qty*o.cost))],['المشتريات المدفوعة',paid('buy')],['دفعنا للموردين',paid('pay')],['المصاريف',f(ex)],['السحب الشخصي',paid('draw')],['الربح الصافي',f(sales-sum(sell,o=>o.qty*o.cost)-giftCost(a)-ex)],['حركة الصندوق بالفترة',money(a.reduce((m,o)=>plus(m,o,(sign[o.type]||0)*o.paid),zero()))]]};
+ const all=d.ops.reduce((m,o)=>plus(m,o,(sign[o.type]||0)*o.paid),zero());
+ const due=t=>d.cats.filter(c=>c.type==t).reduce((m,c)=>{const x=catDebt(c);m.syp+=x.syp;m.usd+=x.usd;return m},zero()),mom=due('consign');
+ const more=[['كل المصاري بالصندوق',money(all)],['لأمي «حقها» (الباقي إلها)',money(mom)],['<b>مصرياتكم الصافية</b>',money({syp:all.syp-mom.syp,usd:all.usd-mom.usd})],['دين أمي «بالدين» (الباقي)',money(due('credit'))]];
+ return{a,rows:[['عدد القطع المباعة',sum(sell,o=>o.qty)],['المبيعات',f(sales)],['المقبوض من البيع',paid('sell')],['ديون جديدة على الزبائن',f(sum(sell,o=>o.total-o.paid))],['قطع مجانية',sum(of('gift'),o=>o.qty)],['ديون قبضناها',paid('collect')],['حق أمي من المباع',f(sum(sell.filter(o=>cat(catOf(o)).type!='own'),o=>o.qty*o.cost))],['المشتريات المدفوعة',paid('buy')],['دفعنا للموردين',paid('pay')],['المصاريف',f(ex)],['السحب الشخصي',paid('draw')],['الربح الصافي',f(sales-sum(sell,o=>o.qty*o.cost)-giftCost(a)-ex)],['حركة الصندوق بالفترة',money(a.reduce((m,o)=>plus(m,o,(sign[o.type]||0)*o.paid),zero()))],...more]};
 }
 const table=r=>r.map(([k,v])=>`<div class="r"><span>${k}</span><b>${v}</b></div>`).join('');
 function closing(){
@@ -281,6 +284,15 @@ function render(){
  $('v').innerHTML=h;
  if(tab=='stock'){$('v').insertAdjacentHTML('afterbegin',`<input id="sq" type="search" aria-label="بحث" placeholder="🔍 ابحث بالاسم أو الكود" value="${esc(q)}" oninput="q=this.value;find()"><small id="none" hidden>ما في صنف بهالاسم.</small>`);find()}
 }
+function hint(){
+ const usd=($('cur')&&$('cur').value=='usd')||(d.ops.find(o=>o.id==edit)||d.items.find(i=>i.id==edit)||{}).cur=='usd';
+ ['price','paid','ep','epd','ea','b','s','ds'].forEach(id=>{
+  const x=$(id);if(!x)return;let h=$(id+'-h');
+  if(!h){h=document.createElement('small');h.id=id+'-h';x.after(h)}
+  h.textContent=x.value&&!usd&&num(x.value)?'= '+f(k(x.value))+' ل.س':'';
+ });
+}
+document.addEventListener('input',hint);
 render();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
 </script>

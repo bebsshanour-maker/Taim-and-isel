@@ -153,6 +153,17 @@ function summary(){
 function addCat(){const name=$('cn').value.trim();if(!name||d.cats.some(c=>c.name==name))return say('اكتب اسم جديد للصف.');d.cats.push({id:Date.now(),name,type:$('ct').value});save();render()}
 function restore(){try{const x=JSON.parse($('bk').value);if(!Array.isArray(x.items)||!Array.isArray(x.ops))throw 0;d=x;fix();save();render();say('تم الاسترجاع ✓')}catch(e){say('النص ليس نسخة صحيحة.')}}
 const folds=new Set();
+let q='';
+const norm=t=>t.toLowerCase().replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/[٠-٩]/g,c=>'٠١٢٣٤٥٦٧٨٩'.indexOf(c));
+function find(){
+ const w=norm(q).split(' ').filter(Boolean);let total=0;
+ document.querySelectorAll('#v details').forEach(x=>{
+  let n=0;
+  x.querySelectorAll(':scope>.c').forEach(c=>{const b=c.querySelector('b'),ok=!b||w.every(k=>norm(b.textContent).includes(k));c.hidden=!ok;if(ok)n++});
+  x.hidden=w.length>0&&!n;x.open=w.length?n>0:folds.has(Number(x.dataset.id));total+=n;
+ });
+ $('none').hidden=!w.length||total>0;
+}
 let upto=null;
 function period(to){
  const a=d.ops.filter(o=>!o.closed&&o.date<=to),of=t=>a.filter(o=>o.type==t),sell=of('sell'),paid=t=>money(of(t).reduce((m,o)=>plus(m,o,o.paid),zero()));
@@ -183,7 +194,7 @@ function stock(){
  let h='';
  for(const c of d.cats){
   const a=d.items.filter(i=>cat(i.cat).id==c.id);
-  if(a.length)h+=`<details ${folds.has(c.id)?'open':''} ontoggle="this.open?folds.add(${c.id}):folds.delete(${c.id})"><summary class="c">📁 <b>${esc(c.name)}</b> <small>(${a.length} صنف)</small></summary>`+a.map(i=>i.id==edit?card(inp('n','اسم الصنف',e.name,'text')+sel('ec','الصف',d.cats.map(c=>[c.id,c.name]),e.cat||1)+inp('q','العدد',e.qty)+inp('b',e.cur=='usd'?'سعر الشراء ($)':'سعر الشراء (ل.س)',e.cur=='usd'?e.cost/e.r:e.cost)+inp('s','سعر البيع (ل.س)',e.price)+btn('حفظ التعديل','saveItem()','go')+' '+btn('إلغاء','startEdit(null)')):card(`<div class="r"><b>${esc(i.name)}</b><span class="${i.qty<3?'bad':''}">تم بيع: ${sum(d.ops.filter(o=>o.type=='sell'&&o.item==i.id),o=>o.qty)} · الباقي: ${i.qty}</span></div><div class="r"><small>شراء ${i.cur=='usd'?f(i.cost/i.r)+' $':f(i.cost)} · بيع ${f(i.price)}</small><span>${btn('تعديل',`startEdit(${i.id})`)} ${btn(ask==i.id?'متأكد؟':'حذف',`delItem(${i.id})`,'bad')}</span></div>`)).join('')+'</details>';
+  if(a.length)h+=`<details ${folds.has(c.id)?'open':''} data-id="${c.id}" ontoggle="if(!q)this.open?folds.add(${c.id}):folds.delete(${c.id})"><summary class="c">📁 <b>${esc(c.name)}</b> <small>(${a.length} صنف)</small></summary>`+a.map(i=>i.id==edit?card(inp('n','اسم الصنف',e.name,'text')+sel('ec','الصف',d.cats.map(c=>[c.id,c.name]),e.cat||1)+inp('q','العدد',e.qty)+inp('b',e.cur=='usd'?'سعر الشراء ($)':'سعر الشراء (ل.س)',e.cur=='usd'?e.cost/e.r:e.cost)+inp('s','سعر البيع (ل.س)',e.price)+btn('حفظ التعديل','saveItem()','go')+' '+btn('إلغاء','startEdit(null)')):card(`<div class="r"><b>${esc(i.name)}</b><span class="${i.qty<3?'bad':''}">تم بيع: ${sum(d.ops.filter(o=>o.type=='sell'&&o.item==i.id),o=>o.qty)} · الباقي: ${i.qty}</span></div><div class="r"><small>شراء ${i.cur=='usd'?f(i.cost/i.r)+' $':f(i.cost)} · بيع ${f(i.price)}</small><span>${btn('تعديل',`startEdit(${i.id})`)} ${btn(ask==i.id?'متأكد؟':'حذف',`delItem(${i.id})`,'bad')}</span></div>`)).join('')+'</details>';
  }
  return d.items.length?h:h+'<small>المخزون فاضي. سجّل «بضاعة موجودة من قبل» أو «شراء بضاعة».</small>';
 }
@@ -208,6 +219,7 @@ function render(){
   h=list('ديون لنا',us)+list('ديون علينا',them);
  }else h=d.ops.slice().sort((a,b)=>b.date.localeCompare(a.date)||b.id-a.id).map(o=>card(`<div class="r"><span>${T[o.type]}${o.name?': '+esc(o.name)+' × '+o.qty:''}<br><small>${o.date} · ${f(inCur(o)(o.total))} ${o.cur=='usd'?'$':'ل.س'} ${esc(o.party||'')} ${esc(o.note||'')}${split(o)}</small></span>${btn(ask==o.id?'متأكد؟':'إلغاء',`undo(${o.id})`)}</div>`)).join('')||'<small>ما في عمليات بعد.</small>';
  $('v').innerHTML=h;
+ if(tab=='stock'){$('v').insertAdjacentHTML('afterbegin',`<input id="sq" type="search" aria-label="بحث" placeholder="🔍 ابحث بالاسم أو الكود" value="${esc(q)}" oninput="q=this.value;find()"><small id="none" hidden>ما في صنف بهالاسم.</small>`);find()}
 }
 render();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
